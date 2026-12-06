@@ -212,3 +212,6 @@ JOIN Bookings b ON c.customer_id = b.customer_id
 GROUP BY c.customer_id
 HAVING COUNT(b.booking_id) > 10
 ORDER BY total_bookings DESC;
+
+
+https://colab.research.google.com/drive/1UUGUFVgOfoNyjCuoLAkyd6HvQKl_0uBl
