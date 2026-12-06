@@ -1,0 +1,214 @@
+
+-- =====================================================
+-- SAHULAT MARKETPLACE - SQL ANALYSIS
+-- =====================================================
+
+-- Q01: Monthly Bookings
+-- Calculate total bookings for each month.
+
+SELECT
+    YEAR(booked_at) AS booking_year,
+    MONTH(booked_at) AS booking_month,
+    COUNT(*) AS total_bookings
+FROM Bookings
+GROUP BY YEAR(booked_at), MONTH(booked_at)
+ORDER BY booking_year, booking_month;
+
+
+-- Q02: Top 10 Services by Revenue
+-- Find top 10 services based on payment revenue.
+
+SELECT TOP 10
+    s.service_name,
+    SUM(p.amount) AS total_revenue
+FROM Services s
+JOIN Bookings b ON s.service_id = b.service_id
+JOIN Payments p ON b.booking_id = p.booking_id
+GROUP BY s.service_name
+ORDER BY total_revenue DESC;
+
+
+-- Q03: Bookings by Status
+-- Count bookings according to their status.
+
+SELECT
+    status,
+    COUNT(*) AS total_bookings
+FROM Bookings
+GROUP BY status
+ORDER BY total_bookings DESC;
+
+
+-- Q04: Customers and Revenue per Area
+-- Calculate unique customers and revenue for each area.
+
+SELECT
+    c.area,
+    COUNT(DISTINCT c.customer_id) AS total_customers,
+    SUM(p.amount) AS total_revenue
+FROM Customers c
+JOIN Bookings b ON c.customer_id = b.customer_id
+JOIN Payments p ON b.booking_id = p.booking_id
+GROUP BY c.area
+ORDER BY total_revenue DESC;
+
+
+-- Q05: Average Rating per Category
+-- Show category ratings with at least 50 reviews.
+
+SELECT
+    s.category,
+    AVG(CAST(r.rating AS DECIMAL(10,2))) AS avg_rating,
+    COUNT(*) AS total_reviews
+FROM Reviews r
+JOIN Bookings b ON r.booking_id = b.booking_id
+JOIN Services s ON b.service_id = s.service_id
+GROUP BY s.category
+HAVING COUNT(*) >= 50
+ORDER BY avg_rating DESC;
+
+
+-- Q06: Payment Method Share
+-- Calculate payment method percentage share and average amount.
+
+SELECT
+    payment_method,
+    COUNT(*) AS total_payments,
+    AVG(CAST(amount AS DECIMAL(10,2))) AS avg_amount,
+    CAST(
+        COUNT(*) * 100.0 / SUM(COUNT(*)) OVER()
+        AS DECIMAL(10,2)
+    ) AS payment_share_percentage
+FROM Payments
+GROUP BY payment_method;
+
+
+-- Q07: Average Days per Area
+-- Calculate average days between booking and scheduled date.
+
+SELECT
+    pr.area,
+    AVG(CAST(
+        DATEDIFF(DAY, b.booking_date, b.scheduled_date)
+        AS DECIMAL(10,2)
+    )) AS avg_days
+FROM Bookings b
+JOIN Providers pr ON b.provider_id = pr.provider_id
+GROUP BY pr.area
+ORDER BY avg_days DESC;
+
+
+-- Q08: Top 10 Providers by Revenue
+-- Show provider revenue and average customer rating.
+
+WITH ProviderRevenue AS (
+    SELECT
+        pr.provider_id,
+        SUM(p.amount) AS total_revenue
+    FROM Providers pr
+    JOIN Bookings b ON pr.provider_id = b.provider_id
+    JOIN Payments p ON b.booking_id = p.booking_id
+    GROUP BY pr.provider_id
+),
+ProviderRatings AS (
+    SELECT
+        b.provider_id,
+        AVG(CAST(r.rating AS DECIMAL(10,2))) AS avg_rating
+    FROM Bookings b
+    JOIN Reviews r ON b.booking_id = r.booking_id
+    GROUP BY b.provider_id
+)
+SELECT TOP 10
+    pr.provider_id,
+    pr.total_revenue,
+    rt.avg_rating
+FROM ProviderRevenue pr
+LEFT JOIN ProviderRatings rt
+    ON pr.provider_id = rt.provider_id
+ORDER BY pr.total_revenue DESC;
+
+
+-- Q09: Monthly Revenue with Month-over-Month Growth
+-- Calculate monthly revenue and previous month growth percentage.
+
+WITH MonthlyRevenue AS (
+    SELECT
+        YEAR(b.booking_date) AS revenue_year,
+        MONTH(b.booking_date) AS revenue_month,
+        SUM(p.amount) AS total_revenue
+    FROM Bookings b
+    JOIN Payments p ON b.booking_id = p.booking_id
+    GROUP BY YEAR(b.booking_date), MONTH(b.booking_date)
+),
+RevenueGrowth AS (
+    SELECT *,
+        LAG(total_revenue) OVER(
+            ORDER BY revenue_year, revenue_month
+        ) AS previous_revenue
+    FROM MonthlyRevenue
+)
+SELECT
+    revenue_year,
+    revenue_month,
+    total_revenue,
+    CAST(
+        (total_revenue - previous_revenue) * 100.0 /
+        NULLIF(previous_revenue, 0)
+        AS DECIMAL(10,2)
+    ) AS growth_percentage
+FROM RevenueGrowth
+ORDER BY revenue_year, revenue_month;
+
+
+-- Q10: Top 3 Services by Revenue within Each Area
+-- Use ROW_NUMBER window function to rank services per area.
+
+WITH AreaServiceRevenue AS (
+    SELECT
+        pr.area,
+        s.service_name,
+        SUM(p.amount) AS total_revenue
+    FROM Providers pr
+    JOIN Bookings b ON pr.provider_id = b.provider_id
+    JOIN Services s ON b.service_id = s.service_id
+    JOIN Payments p ON b.booking_id = p.booking_id
+    GROUP BY pr.area, s.service_name
+),
+RankedServices AS (
+    SELECT *,
+        ROW_NUMBER() OVER(
+            PARTITION BY area
+            ORDER BY total_revenue DESC
+        ) AS service_rank
+    FROM AreaServiceRevenue
+)
+SELECT *
+FROM RankedServices
+WHERE service_rank <= 3
+ORDER BY area, service_rank;
+
+
+-- Q11: Average Quoted Price per Category
+-- Calculate average quoted price for every category.
+
+SELECT
+    s.category,
+    AVG(CAST(b.quoted_price AS DECIMAL(10,2)))
+        AS avg_quoted_price
+FROM Services s
+JOIN Bookings b ON s.service_id = b.service_id
+GROUP BY s.category
+ORDER BY avg_quoted_price DESC;
+
+
+-- Q12: Customers with More Than 10 Bookings
+-- Find customers having more than 10 bookings.
+
+SELECT
+    c.customer_id,
+    COUNT(b.booking_id) AS total_bookings
+FROM Customers c
+JOIN Bookings b ON c.customer_id = b.customer_id
+GROUP BY c.customer_id
+HAVING COUNT(b.booking_id) > 10
+ORDER BY total_bookings DESC;
