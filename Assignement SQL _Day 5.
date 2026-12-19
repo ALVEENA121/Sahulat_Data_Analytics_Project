@@ -1,0 +1,301 @@
+
+/*
+========================================================
+SQL ASSIGNMENT
+TOPICS:
+1. CASE Expressions
+2. CTE (Common Table Expression)
+3. Derived Columns
+4. Aggregate Functions
+5. Window Functions
+6. ROW_NUMBER()
+7. RANK()
+8. DENSE_RANK()
+9. LAG()
+10. LEAD()
+11. PIVOT
+========================================================
+*/
+
+
+/*========================================================
+PART 1: CASE EXPRESSIONS
+========================================================*/
+
+
+-- Q1: Convert Order Status Numbers into Words
+
+SELECT
+    COUNT(a.order_id) AS no_of_orders,
+    a.order_status_desc
+FROM
+(
+    SELECT
+        order_id,
+        customer_id,
+        order_status,
+        CASE
+            WHEN order_status = 1 THEN 'PLACED'
+            WHEN order_status = 2 THEN 'CONFIRMED'
+            WHEN order_status = 3 THEN 'DISPATCHED'
+            WHEN order_status = 4 THEN 'COMPLETED'
+            ELSE 'UNKNOWN'
+        END AS order_status_desc
+    FROM sales.orders
+) AS a
+GROUP BY a.order_status_desc;
+
+
+-- Q2: CTE - Order Status Total Count
+
+WITH ORDER_SUMMARY AS
+(
+    SELECT
+        order_id,
+        customer_id,
+        order_status,
+        CASE
+            WHEN order_status = 1 THEN 'PLACED'
+            WHEN order_status = 2 THEN 'CONFIRMED'
+            WHEN order_status = 3 THEN 'DISPATCHED'
+            WHEN order_status = 4 THEN 'COMPLETED'
+            ELSE 'UNKNOWN'
+        END AS order_status_desc
+    FROM sales.orders
+)
+SELECT
+    order_status_desc,
+    COUNT(*) AS total_orders
+FROM ORDER_SUMMARY
+GROUP BY order_status_desc;
+
+
+-- Q3: Price Categories using CASE
+
+SELECT
+    product_name,
+    list_price,
+    CASE
+        WHEN list_price < 500 THEN 'BUDGET'
+        WHEN list_price < 2000 THEN 'MID RANGE'
+        WHEN list_price < 5000 THEN 'EXPENSIVE'
+        ELSE 'LUXURY'
+    END AS price_category
+FROM production.products;
+
+
+-- Q4: Simple CASE - Model Year Categories
+
+SELECT
+    product_name,
+    model_year,
+    CASE model_year
+        WHEN 2024 THEN 'NEW ARRIVAL'
+        WHEN 2023 THEN 'RECENT'
+        WHEN 2022 THEN 'OLD'
+        ELSE 'OLDER MODEL'
+    END AS year_category
+FROM production.products;
+
+
+/*========================================================
+PART 2: AGGREGATE FUNCTIONS
+========================================================*/
+
+
+-- Q5: Minimum Price by Category
+
+SELECT
+    product_name,
+    list_price,
+    model_year,
+    category_id,
+    MIN(list_price) OVER (
+        PARTITION BY category_id
+    ) AS minimum_category_price
+FROM production.products;
+
+
+-- Q6: Average Price of All Products
+
+SELECT
+    AVG(list_price) AS average_price
+FROM production.products;
+
+
+-- Q7: Average Price by Model Year
+
+SELECT
+    model_year,
+    AVG(list_price) AS average_price
+FROM production.products
+GROUP BY model_year;
+
+
+-- Q8: Average Price of Category 6
+
+SELECT
+    AVG(list_price) AS average_price
+FROM production.products
+WHERE category_id = 6;
+
+
+-- Q9: Display All Products
+
+SELECT *
+FROM production.products;
+
+
+/*========================================================
+PART 3: WINDOW FUNCTIONS
+========================================================*/
+
+
+-- Q10: ROW_NUMBER()
+
+SELECT
+    product_name,
+    list_price,
+    model_year,
+    category_id,
+    ROW_NUMBER() OVER (
+        PARTITION BY category_id
+        ORDER BY list_price DESC
+    ) AS RN
+FROM production.products;
+
+
+-- Q11: RANK()
+
+SELECT
+    product_name,
+    list_price,
+    model_year,
+    category_id,
+    RANK() OVER (
+        PARTITION BY category_id
+        ORDER BY list_price DESC
+    ) AS product_rank
+FROM production.products;
+
+
+-- Q12: DENSE_RANK()
+
+SELECT
+    product_name,
+    list_price,
+    model_year,
+    category_id,
+    DENSE_RANK() OVER (
+        PARTITION BY category_id
+        ORDER BY list_price DESC
+    ) AS product_rank
+FROM production.products;
+
+
+/*========================================================
+PART 4: SECOND HIGHEST PRICE CATEGORY
+========================================================*/
+
+
+-- Q13: Second Highest Price in Each Category
+
+WITH PRICE_RANKING AS
+(
+    SELECT
+        product_name,
+        list_price,
+        category_id,
+        DENSE_RANK() OVER (
+            PARTITION BY category_id
+            ORDER BY list_price DESC
+        ) AS price_rank
+    FROM production.products
+)
+SELECT
+    product_name,
+    list_price,
+    category_id,
+    price_rank
+FROM PRICE_RANKING
+WHERE price_rank = 2;
+
+
+/*========================================================
+PART 5: LAG AND LEAD FUNCTIONS
+========================================================*/
+
+
+-- Q14: LAG - Previous Order Date
+
+SELECT
+    customer_id,
+    order_id,
+    order_date,
+    LAG(order_date) OVER (
+        PARTITION BY customer_id
+        ORDER BY order_date, order_id
+    ) AS previous_order_date
+FROM sales.orders;
+
+
+-- Q15: LEAD - Next Order Date
+
+SELECT
+    customer_id,
+    order_id,
+    order_date,
+    LEAD(order_date) OVER (
+        PARTITION BY customer_id
+        ORDER BY order_date, order_id
+    ) AS next_order_date
+FROM sales.orders;
+
+
+/*========================================================
+PART 6: GROUP BY
+========================================================*/
+
+
+-- Q16: Count Orders by Store and Status
+
+SELECT
+    store_id,
+    order_status,
+    COUNT(*) AS order_count
+FROM sales.orders
+GROUP BY
+    store_id,
+    order_status
+ORDER BY
+    store_id,
+    order_status;
+
+
+/*========================================================
+PART 7: PIVOT
+========================================================*/
+
+
+-- Q17: Convert Order Status Rows into Columns
+
+SELECT *
+FROM
+(
+    SELECT
+        store_id,
+        order_status,
+        order_id
+    FROM sales.orders
+) AS SourceTable
+PIVOT
+(
+    COUNT(order_id)
+    FOR order_status IN ([1], [2], [3], [4])
+) AS PivotTable
+ORDER BY store_id;
+
+
+/*========================================================
+END OF SQL ASSIGNMENT
+========================================================*/
