@@ -1,0 +1,336 @@
+
+/*
+========================================================
+SQL ASSIGNMENT
+TOPIC: INDEXES AND STORED PROCEDURES
+DATABASE: BIKESTORES
+========================================================
+*/
+
+
+/*========================================================
+PART 1: CREATE INDEX
+========================================================*/
+
+
+-- Q1: Create an index on customer first name
+
+CREATE INDEX idx_customer_name
+ON sales.customers(first_name);
+
+
+-- Q2: Search customer by last name
+
+SELECT *
+FROM sales.customers
+WHERE last_name = 'Fisher';
+
+
+-- Q3: Find indexes on customers table
+
+EXEC sp_helpindex 'sales.customers';
+
+
+/*========================================================
+PART 2: COMPOSITE INDEX
+========================================================*/
+
+
+-- Q4: Create an index on multiple columns
+
+CREATE INDEX idx_customer_name_state
+ON sales.customers(first_name, state);
+
+
+-- Q5: Search customers by first name and state
+
+SELECT *
+FROM sales.customers
+WHERE first_name = 'Tam'
+AND state = 'NY';
+
+
+/*========================================================
+PART 3: UNIQUE INDEX
+========================================================*/
+
+
+-- Q6: Create a unique index on customer email
+
+CREATE UNIQUE INDEX idx_customer_EMAIL
+ON sales.customers(email);
+
+
+/*========================================================
+PART 4: CLUSTERED AND NON-CLUSTERED INDEX
+========================================================*/
+
+
+-- Q7: Create a non-clustered index on last name
+
+CREATE NONCLUSTERED INDEX idx_customer_last_name
+ON sales.customers(last_name);
+
+
+-- Q8: Create a composite index on first name and state
+
+CREATE INDEX idx_customer_firstname_state
+ON sales.customers(first_name, state);
+
+
+-- Q9: Create a unique index on email
+
+CREATE UNIQUE INDEX idx_customer_email_unique
+ON sales.customers(email);
+
+
+-- Q10: Search customers by city
+
+SELECT *
+FROM sales.customers
+WHERE city LIKE 'St%';
+
+
+-- Q11: Find all indexes on customers table
+
+EXEC sp_helpindex 'sales.customers';
+
+
+/*========================================================
+PART 5: STORED PROCEDURES
+========================================================*/
+
+
+-- Q12: Create a procedure to show all expensive products
+
+CREATE OR ALTER PROCEDURE proc_expensive_products
+AS
+BEGIN
+    SELECT
+        product_name,
+        list_price
+    FROM production.products
+    WHERE list_price > 2000
+    ORDER BY list_price DESC;
+END;
+GO
+
+
+-- Execute procedure
+
+EXEC proc_expensive_products;
+GO
+
+
+/*========================================================
+PART 6: STORED PROCEDURE WITH PARAMETERS
+========================================================*/
+
+
+-- Q13: Products between minimum and maximum price
+
+CREATE OR ALTER PROCEDURE proc_products_by_price
+    @MinPrice DECIMAL(10,2),
+    @MaxPrice DECIMAL(10,2)
+AS
+BEGIN
+    SELECT
+        product_name,
+        list_price
+    FROM production.products
+    WHERE list_price BETWEEN @MinPrice AND @MaxPrice
+    ORDER BY list_price;
+END;
+GO
+
+
+-- Execute procedure
+
+EXEC proc_products_by_price 2000, 20000;
+GO
+
+
+/*========================================================
+PART 7: UPDATE PRODUCT PRICE
+========================================================*/
+
+
+-- Q14: Update product price using product ID
+
+CREATE OR ALTER PROCEDURE sp_UpdateProductPrice
+    @ProductID INT,
+    @NewPrice DECIMAL(10,2)
+AS
+BEGIN
+    IF EXISTS (
+        SELECT 1
+        FROM production.products
+        WHERE product_id = @ProductID
+    )
+    BEGIN
+        UPDATE production.products
+        SET list_price = @NewPrice
+        WHERE product_id = @ProductID;
+
+        SELECT 'Product Price Updated Successfully'
+        AS Message;
+    END
+    ELSE
+    BEGIN
+        SELECT 'Product Not Found'
+        AS Message;
+    END
+END;
+GO
+
+
+-- Execute procedure
+
+-- EXEC sp_UpdateProductPrice 2, 850;
+GO
+
+
+/*========================================================
+PART 8: CUSTOMER ORDER HISTORY
+========================================================*/
+
+
+-- Q15: Get customer order history using Customer ID
+
+CREATE OR ALTER PROCEDURE sp_CustomerOrderHistory
+    @CustomerID INT
+AS
+BEGIN
+    SELECT
+        c.customer_id,
+        c.first_name,
+        c.last_name,
+        o.order_id,
+        o.order_date,
+        o.order_status,
+        o.store_id
+    FROM sales.customers c
+    INNER JOIN sales.orders o
+        ON c.customer_id = o.customer_id
+    WHERE c.customer_id = @CustomerID
+    ORDER BY o.order_date DESC;
+END;
+GO
+
+
+-- Execute procedure
+
+EXEC sp_CustomerOrderHistory 1;
+GO
+
+
+/*========================================================
+PART 9: RESTOCK ALERT
+========================================================*/
+
+
+-- Q16: Products with low inventory
+-- Default threshold is 10
+
+CREATE OR ALTER PROCEDURE sp_restock_product
+    @threshold INT = 10
+AS
+BEGIN
+    SELECT
+        p.product_name,
+        s.store_id,
+        s.quantity
+    FROM production.stocks s
+    INNER JOIN production.products p
+        ON s.product_id = p.product_id
+    WHERE s.quantity < @threshold
+    ORDER BY s.quantity ASC;
+END;
+GO
+
+
+-- Execute procedure with default threshold
+
+EXEC sp_restock_product;
+GO
+
+
+-- Execute procedure with custom threshold
+
+EXEC sp_restock_product 2;
+GO
+
+
+/*========================================================
+PART 10: ALTER PROCEDURE
+========================================================*/
+
+
+-- Q17: Alter procedure to show products above 5000
+
+CREATE OR ALTER PROCEDURE proc_expensive_products
+AS
+BEGIN
+    SELECT
+        product_name,
+        list_price
+    FROM production.products
+    WHERE list_price > 5000
+    ORDER BY list_price DESC;
+END;
+GO
+
+
+-- Execute altered procedure
+
+EXEC proc_expensive_products;
+GO
+
+
+/*========================================================
+PART 11: DROP PROCEDURE
+========================================================*/
+
+
+-- Q18: Drop procedure
+
+DROP PROCEDURE IF EXISTS proc_expensive_products;
+GO
+
+
+/*========================================================
+PART 12: GET CUSTOMERS PENDING ORDERS
+========================================================*/
+
+
+-- Q19: Get customers with pending orders
+
+CREATE OR ALTER PROCEDURE sp_GetCustomersPendingOrders
+AS
+BEGIN
+    SELECT
+        c.customer_id,
+        c.first_name,
+        c.last_name,
+        c.email,
+        o.order_id,
+        o.order_date,
+        o.order_status
+    FROM sales.customers c
+    INNER JOIN sales.orders o
+        ON c.customer_id = o.customer_id
+    WHERE o.order_status = 1
+    ORDER BY o.order_date DESC;
+END;
+GO
+
+
+-- Execute procedure
+
+EXEC sp_GetCustomersPendingOrders;
+GO
+
+
+/*========================================================
+END OF SQL ASSIGNMENT
+========================================================*/
