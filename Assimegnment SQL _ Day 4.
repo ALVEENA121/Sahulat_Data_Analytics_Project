@@ -1,0 +1,504 @@
+
+poori ek yani jese mene tomhe dithi wese hi tom sol kar ke poori ek do me copy kar ke sabmint kar do
+Samajh gayi. Tumhein bilkul apni original script jaisi chahiye: same headings, same order, same comments aur saari queries ek hi SQL script mein, taake seedha copy-paste karke submit kar sako.
+
+Neeche complete assignment hai. Maine tumhari queries correct ki hain aur blank questions ke solutions bhi add kiye hain.
+
+
+-- =============================================
+-- COMMON AGGREGATE FUNCTIONS
+-- =============================================
+
+-- COUNT(*) — total number of rows
+-- COUNT(col) — rows where col is NOT NULL
+-- SUM(col) — sum of values
+-- AVG(col) — average value
+-- MIN(col) — smallest value
+-- MAX(col) — largest value
+
+
+SELECT COUNT(*) AS Total_Products
+FROM [production].[products];
+
+
+SELECT COUNT(shipped_date) AS Shipped_Orders
+FROM [sales].[orders]; -- 1445
+
+
+SELECT COUNT(*) AS Total_Orders
+FROM [sales].[orders]; -- 1615
+
+
+SELECT
+    SUM(quantity * list_price * (1 - discount)) AS Total_Revenue
+FROM [sales].[order_items];
+
+
+SELECT AVG(list_price) AS Average_Product_Price
+FROM [production].[products];
+
+
+SELECT AVG(list_price) AS Average_Order_Item_Price
+FROM [sales].[order_items];
+
+
+SELECT
+    MIN(list_price) AS Least_Price_Product,
+    MAX(list_price) AS Max_Price_Product,
+    AVG(list_price) AS Avg_Price_Product
+FROM [production].[products];
+
+
+-- =============================================
+-- CONCEPT
+-- GROUP BY
+-- =============================================
+
+
+-- Q1: How many products does each brand have?
+
+SELECT
+    b.brand_name,
+    COUNT(p.product_id) AS brand_product_count
+FROM [production].[products] p
+INNER JOIN [production].[brands] b
+    ON p.brand_id = b.brand_id
+GROUP BY b.brand_name
+ORDER BY b.brand_name;
+
+
+-- Q2: SUM and AVG per category
+
+SELECT
+    p.category_id,
+    c.category_name,
+    SUM(p.list_price) AS Total_Price,
+    AVG(p.list_price) AS Average_Price
+FROM [production].[categories] c
+INNER JOIN [production].[products] p
+    ON c.category_id = p.category_id
+GROUP BY
+    p.category_id,
+    c.category_name;
+
+
+-- Q3: Count orders per customer
+
+SELECT
+    o.customer_id,
+    c.first_name + ' ' + c.last_name AS customer_full_nm,
+    COUNT(*) AS order_count
+FROM [sales].[customers] c
+INNER JOIN [sales].[orders] o
+    ON o.customer_id = c.customer_id
+GROUP BY
+    o.customer_id,
+    c.first_name,
+    c.last_name
+ORDER BY order_count DESC;
+
+
+-- Q4: Which store generated the most revenue?
+-- Four-table JOIN with GROUP BY
+
+SELECT TOP 1
+    s.store_name,
+    SUM(
+        (oi.list_price - (oi.list_price * oi.discount))
+        * oi.quantity
+    ) AS total_revenue
+FROM [sales].[order_items] oi
+INNER JOIN [sales].[orders] o
+    ON oi.order_id = o.order_id
+INNER JOIN [sales].[stores] s
+    ON s.store_id = o.store_id
+GROUP BY s.store_name
+ORDER BY total_revenue DESC;
+
+
+-- Q8: Orders per year
+
+SELECT
+    YEAR(order_date) AS order_year,
+    COUNT(order_id) AS no_of_orders_per_year
+FROM [sales].[orders]
+GROUP BY YEAR(order_date)
+HAVING COUNT(order_id) > 300
+ORDER BY no_of_orders_per_year DESC;
+
+
+-- =============================================
+-- GROUP BY MULTIPLE COLUMNS
+-- =============================================
+
+
+-- Products sold per brand per model year
+-- How has each brand's catalog grown?
+
+SELECT
+    b.brand_name,
+    p.model_year,
+    SUM(oi.quantity) AS no_of_products_sold
+FROM [production].[products] p
+INNER JOIN [production].[brands] b
+    ON b.brand_id = p.brand_id
+INNER JOIN [sales].[order_items] oi
+    ON oi.product_id = p.product_id
+GROUP BY
+    b.brand_name,
+    p.model_year
+ORDER BY no_of_products_sold DESC;
+
+
+-- Q6: Average price per brand
+
+SELECT
+    b.brand_name,
+    AVG(p.list_price) AS Average_Price
+FROM [production].[products] p
+INNER JOIN [production].[brands] b
+    ON p.brand_id = b.brand_id
+GROUP BY b.brand_name
+ORDER BY Average_Price DESC;
+
+
+-- Q7: Total orders and revenue per staff member
+
+SELECT
+    s.staff_id,
+    s.first_name + ' ' + s.last_name AS Staff_Name,
+    COUNT(DISTINCT o.order_id) AS Total_Orders,
+    SUM(
+        oi.quantity * oi.list_price * (1 - oi.discount)
+    ) AS Total_Revenue
+FROM [sales].[staffs] s
+INNER JOIN [sales].[orders] o
+    ON s.staff_id = o.staff_id
+INNER JOIN [sales].[order_items] oi
+    ON o.order_id = oi.order_id
+GROUP BY
+    s.staff_id,
+    s.first_name,
+    s.last_name
+ORDER BY Total_Revenue DESC;
+
+
+-- Q9: Stock quantity per store
+
+SELECT
+    s.store_name,
+    SUM(st.quantity) AS Total_Stock
+FROM [sales].[stores] s
+INNER JOIN [production].[stocks] st
+    ON s.store_id = st.store_id
+GROUP BY s.store_name
+ORDER BY Total_Stock DESC;
+
+
+-- Q10: Products per model year
+
+SELECT
+    model_year,
+    COUNT(*) AS Total_Products
+FROM [production].[products]
+GROUP BY model_year
+ORDER BY model_year;
+
+
+-- =============================================
+-- HAVING CONCEPT
+-- =============================================
+
+
+-- Q11: BRANDS WITH MORE THAN 20 PRODUCTS
+
+SELECT
+    b.brand_name,
+    COUNT(p.product_id) AS Total_Products
+FROM [production].[brands] b
+INNER JOIN [production].[products] p
+    ON b.brand_id = p.brand_id
+GROUP BY b.brand_name
+HAVING COUNT(p.product_id) > 20;
+
+
+-- Q12: WHERE + HAVING together
+-- Among 2018 products only,
+-- which categories have an average price over $1,000?
+
+SELECT
+    c.category_name,
+    AVG(p.list_price) AS Average_Price
+FROM [production].[products] p
+INNER JOIN [production].[categories] c
+    ON p.category_id = c.category_id
+WHERE p.model_year = 2018
+GROUP BY c.category_name
+HAVING AVG(p.list_price) > 1000;
+
+
+-- Q13: CUSTOMERS WHO PLACED 2 OR MORE ORDERS
+
+SELECT
+    c.customer_id,
+    c.first_name + ' ' + c.last_name AS Customer_Name,
+    COUNT(o.order_id) AS Total_Orders
+FROM [sales].[customers] c
+INNER JOIN [sales].[orders] o
+    ON c.customer_id = o.customer_id
+GROUP BY
+    c.customer_id,
+    c.first_name,
+    c.last_name
+HAVING COUNT(o.order_id) >= 2
+ORDER BY Total_Orders DESC;
+
+
+-- Q14: Brands with avg price between $500 and $1,500
+
+SELECT
+    b.brand_name,
+    AVG(p.list_price) AS Average_Price
+FROM [production].[brands] b
+INNER JOIN [production].[products] p
+    ON b.brand_id = p.brand_id
+GROUP BY b.brand_name
+HAVING AVG(p.list_price) BETWEEN 500 AND 1500;
+
+
+-- Q15: Stores with more than 200 total units in stock
+
+SELECT
+    s.store_name,
+    SUM(st.quantity) AS Total_Stock
+FROM [sales].[stores] s
+INNER JOIN [production].[stocks] st
+    ON s.store_id = st.store_id
+GROUP BY s.store_name
+HAVING SUM(st.quantity) > 200;
+
+
+-- Q16: Categories with more than 5 products from 2016
+
+SELECT
+    c.category_name,
+    COUNT(p.product_id) AS Total_Products
+FROM [production].[categories] c
+INNER JOIN [production].[products] p
+    ON c.category_id = p.category_id
+WHERE p.model_year = 2016
+GROUP BY c.category_name
+HAVING COUNT(p.product_id) > 5;
+
+
+-- Q17: Staff who handled more than 50 orders
+
+SELECT
+    s.staff_id,
+    s.first_name + ' ' + s.last_name AS Staff_Name,
+    COUNT(o.order_id) AS Total_Orders
+FROM [sales].[staffs] s
+INNER JOIN [sales].[orders] o
+    ON s.staff_id = o.staff_id
+GROUP BY
+    s.staff_id,
+    s.first_name,
+    s.last_name
+HAVING COUNT(o.order_id) > 50;
+
+
+-- =============================================
+-- SUBQUERIES
+-- =============================================
+
+
+-- Find all products priced above the average
+-- price of all products
+
+SELECT *
+FROM [production].[products] p
+WHERE p.list_price >
+(
+    SELECT AVG(list_price)
+    FROM [production].[products]
+);
+
+
+-- Find all orders placed by customers
+-- who live in California
+
+SELECT
+    o.*,
+    c.first_name,
+    c.last_name,
+    c.state
+FROM [sales].[orders] o
+INNER JOIN [sales].[customers] c
+    ON c.customer_id = o.customer_id
+WHERE c.state = 'CA';
+
+
+-- Same question using IN
+
+SELECT *
+FROM [sales].[orders]
+WHERE customer_id IN
+(
+    SELECT customer_id
+    FROM [sales].[customers]
+    WHERE state = 'CA'
+);
+
+
+-- =============================================
+-- EXISTS
+-- Returns TRUE if the subquery returns at least one row.
+-- Does NOT return data, just a yes/no.
+-- =============================================
+
+
+-- EXISTS: CUSTOMERS WHO HAVE PLACED AT LEAST ONE ORDER
+
+SELECT COUNT(*) AS Customers_With_Orders
+FROM [sales].[customers] c
+WHERE EXISTS
+(
+    SELECT 1
+    FROM [sales].[orders] o
+    WHERE o.customer_id = c.customer_id
+);
+
+
+SELECT COUNT(*) AS Total_Customers
+FROM [sales].[customers]; -- 1445
+
+
+-- NOT EXISTS: CUSTOMERS WITH NO ORDERS
+
+SELECT *
+FROM [sales].[customers] c
+WHERE NOT EXISTS
+(
+    SELECT 1
+    FROM [sales].[orders] o
+    WHERE o.customer_id = c.customer_id
+);
+
+
+-- Q25: Products that have never been ordered
+
+SELECT *
+FROM [production].[products] p
+WHERE NOT EXISTS
+(
+    SELECT 1
+    FROM [sales].[order_items] o
+    WHERE o.product_id = p.product_id
+);
+
+
+-- Same question using NOT IN
+
+SELECT *
+FROM [production].[products] p
+WHERE p.product_id NOT IN
+(
+    SELECT product_id
+    FROM [sales].[order_items]
+);
+
+
+-- Q26: Stores that have at least one completed order
+
+SELECT *
+FROM [sales].[stores] s
+WHERE EXISTS
+(
+    SELECT 1
+    FROM [sales].[orders] o
+    WHERE o.store_id = s.store_id
+      AND o.order_status = 4
+);
+
+
+-- Show distinct store names
+
+SELECT DISTINCT store_name
+FROM [sales].[stores];
+
+Submission se pehle
+
+Poora code copy karo.
+
+SSMS mein New Query kholo.
+
+Database BikeStores select karo.
+
+Code paste karo.
+
+Queries ko ek ek karke execute karke errors check karo.
+
+File ko Group_By_Having_Subqueries.sql naam se save karo.
+
+Note: Tumhare original code mein Q24 nahi tha, isliye numbering mein gap reh sakta hai. Aur maine results execute nahi kiye hain, isliye submission se pehle apne SSMS mein test zaroor karna.
+
+is ko b
+Kya tum chahti ho ke main is poori SQL assignment ko ek downloadable .sql file mein bana doon, taake tum seedha SSMS mein open karke submit kar sako?
+
+ji
+Aapki corrected SQL assignment ki .sql file ready hai. Ready
+
+Download BikeStores SQL Assignment
+
+SSMS mein open karne ka tareeqa:
+
+File download karein.
+
+SQL Server Management Studio open karein.
+
+File → Open → File par click karein.
+
+Download ki hui .sql file select karein.
+
+BikeStores database select karke queries run karein.
+
+Note: Har query ko alag-alag run karein taake results check karna easy rahe.
+
+
+BikeStores_SQL_Assignment_Corrected.sql
+
+
+
+
+    product_name
+FROM [production].[products]
+WHERE product_id NOT IN (
+    SELECT product_id
+    FROM [sales].[order_items]
+    WHERE product_id IS NOT NULL
+);
+GO
+
+-- Q29. Show stores that have at least one completed order.
+-- In the BikeStores sample database, order_status = 4 means Completed.
+SELECT
+    s.store_id,
+    s.store_name
+FROM [sales].[stores] AS s
+WHERE EXISTS (
+    SELECT 1
+    FROM [sales].[orders] AS o
+    WHERE o.store_id = s.store_id
+      AND o.order_status = 4
+);
+GO
+
+-- Q30. Show store names that have at least one order (without duplicates).
+SELECT DISTINCT
+    s.store_name
+FROM [sales].[stores] AS s
+INNER JOIN [sales].[orders] AS o
+    ON s.store_id = o.store_id
+ORDER BY s.store_name;
+GO
+
