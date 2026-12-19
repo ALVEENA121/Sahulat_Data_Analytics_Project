@@ -1,0 +1,32 @@
+/*
+    BikeStores SQL Assignment
+    Topics: Aggregate Functions, GROUP BY, HAVING, Subqueries, IN, EXISTS, NOT EXISTS
+
+    Database: BikeStores
+*/
+
+USE BikeStores;
+GO
+
+/* =========================================================
+   PART 1: AGGREGATE FUNCTIONS
+   ========================================================= */
+
+-- Q1. Count total orders.
+SELECT COUNT(*) AS Total_Orders
+FROM [sales].[orders];
+GO
+
+-- Q2. Count orders that have been shipped.
+SELECT COUNT(shipped_date) AS Shipped_Orders
+FROM [sales].[orders];
+GO
+
+-- Q3. Find the total revenue from order items.
+-- Revenue = quantity * list_price * (1 - discount)
+SELECT SUM(quantity * list_price * (1 - discount)) AS Total_Revenue
+FROM [sales].[order_items];
+GO
+
+-- Q4. Find the minimum, maximum, and average product price.
+SELECT
