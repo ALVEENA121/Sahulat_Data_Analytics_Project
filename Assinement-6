@@ -1,0 +1,210 @@
+# HOMEWORK – INDEXES & STORED PROCEDURES
+**Database: BikeStore**
+
+```sql
+USE BikeStore;
+GO
+
+/*========================================================
+ PART A: INDEXES
+========================================================*/
+
+-- Q1: Non-clustered index on last_name.
+
+CREATE NONCLUSTERED INDEX IX_customers_last_name
+ON sales.customers(last_name);
+
+-- SELECT query that benefits from this index.
+
+SELECT *
+FROM sales.customers
+WHERE last_name = 'Smith';
+
+
+-- Q2: Composite index on customer_id and order_date.
+
+CREATE NONCLUSTERED INDEX IX_orders_customer_date
+ON sales.orders(customer_id, order_date);
+
+-- Query using both columns.
+
+SELECT
+    order_id,
+    customer_id,
+    order_date,
+    order_status
+FROM sales.orders
+WHERE customer_id = 1
+  AND order_date >= '2018-01-01'
+  AND order_date < '2019-01-01';
+
+
+-- Q3: Unique index on phone_number.
+
+-- A unique index can fail if duplicate phone numbers already exist.
+-- In SQL Server, a normal unique index also allows only one NULL.
+-- Before creating it, we must confirm that every non-NULL phone number
+-- is unique and decide how NULL values should be handled.
+-- This is safe only if the business rule guarantees unique phone numbers.
+-- BikeStores standard column name is phone, not phone_number.
+
+
+-- Q4: Which columns should have an index?
+
+-- order_id:
+-- YES. It is the Primary Key and normally already has an index.
+
+-- status:
+-- Usually NO. It has only 3 different values, so it has low selectivity.
+-- An index may not help much unless queries and data distribution justify it.
+
+-- customer_id:
+-- MAYBE YES. It is a Foreign Key and is often used in JOINs and filters.
+-- SQL Server does not automatically create an index for a Foreign Key.
+
+-- notes:
+-- NO (for a normal index). It is free text and rarely searched.
+-- A special full-text index may be considered if text searching is required.
+
+
+-- Q5: Check existing indexes on production.products.
+
+EXEC sp_helpindex 'production.products';
+
+-- index_name:
+-- Shows the name of each index.
+
+-- index_description:
+-- Shows whether the index is clustered, nonclustered, unique, etc.
+
+-- index_keys:
+-- Shows the column or columns included in the index.
+
+
+/*========================================================
+ PART B: STORED PROCEDURES
+========================================================*/
+
+-- Q6: Create procedure to get customer orders.
+
+CREATE OR ALTER PROCEDURE sp_GetCustomerOrders
+    @CustomerID INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT
+        order_id,
+        order_date,
+        order_status
+    FROM sales.orders
+    WHERE customer_id = @CustomerID;
+END;
+GO
+
+-- Test procedure.
+
+EXEC sp_GetCustomerOrders @CustomerID = 1;
+GO
+
+
+-- Q7: Modify procedure if no orders are found.
+
+CREATE OR ALTER PROCEDURE sp_GetCustomerOrders
+    @CustomerID INT
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF EXISTS
+    (
+        SELECT 1
+        FROM sales.orders
+        WHERE customer_id = @CustomerID
+    )
+    BEGIN
+        SELECT
+            order_id,
+            order_date,
+            order_status
+        FROM sales.orders
+        WHERE customer_id = @CustomerID;
+    END
+    ELSE
+    BEGIN
+        PRINT 'No orders found for this customer';
+    END
+END;
+GO
+
+-- Test procedure.
+
+EXEC sp_GetCustomerOrders @CustomerID = 1;
+GO
+
+
+-- Q8: Products by category and maximum price.
+
+CREATE OR ALTER PROCEDURE sp_ProductsByCategory
+    @CategoryID INT,
+    @MaxPrice DECIMAL(10,2) = 9999
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    SELECT
+        product_id,
+        product_name,
+        category_id,
+        list_price
+    FROM production.products
+    WHERE category_id = @CategoryID
+      AND list_price <= @MaxPrice
+    ORDER BY list_price ASC;
+END;
+GO
+
+-- Test with both parameters.
+
+EXEC sp_ProductsByCategory
+    @CategoryID = 6,
+    @MaxPrice = 5000;
+GO
+
+-- Test using the default MaxPrice value.
+
+EXEC sp_ProductsByCategory
+    @CategoryID = 6;
+GO
+
+
+/*========================================================
+ PART C: MIXED / THINK QUESTIONS
+========================================================*/
+
+-- Q9: Two ways to improve a slow stored procedure.
+
+-- 1. Create a suitable composite index on (store_id, order_date).
+--    This can help SQL Server find matching rows faster.
+--
+-- 2. Review and optimize the stored procedure:
+--    avoid SELECT *, use only required columns, check the execution plan,
+--    and make sure date filters are written so indexes can be used.
+--
+-- Example index (create only after checking existing indexes):
+
+CREATE NONCLUSTERED INDEX IX_orders_store_date
+ON sales.orders(store_id, order_date);
+GO
+
+
+-- Q10: Why indexes on every column are a bad idea?
+
+-- Creating indexes on every column is not a good practice.
+-- Indexes require additional disk space and memory.
+-- INSERT, UPDATE, and DELETE operations become slower because
+-- SQL Server must also maintain the indexes.
+-- Too many indexes can increase maintenance costs and reduce performance.
+-- We should create indexes only on columns frequently used in
+-- WHERE, JOIN, ORDER BY, and GROUP BY operations.
+```
