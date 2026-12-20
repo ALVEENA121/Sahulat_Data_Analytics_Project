@@ -1,0 +1,460 @@
+# CLASS 5 – CTEs, PIVOT, EXPRESSIONS & WINDOW FUNCTIONS
+**Database: BikeStore**
+
+```sql
+USE BikeStore;
+GO
+
+/*========================================================
+ SECTION A: CASE EXPRESSIONS
+========================================================*/
+
+-- Q1: Order status ko number ki jagah word mein show karo.
+
+SELECT
+    order_id,
+    order_status,
+    CASE order_status
+        WHEN 1 THEN 'Pending'
+        WHEN 2 THEN 'Processing'
+        WHEN 3 THEN 'Rejected'
+        WHEN 4 THEN 'Completed'
+        ELSE 'Unknown'
+    END AS status_description
+FROM sales.orders;
+
+
+-- Q2: Products ko price ke according categorize karo.
+
+SELECT
+    product_name,
+    list_price,
+    CASE
+        WHEN list_price < 500 THEN 'Budget'
+        WHEN list_price <= 2000 THEN 'Standard'
+        ELSE 'Premium'
+    END AS price_category
+FROM production.products;
+
+
+-- Q3: Har store ke completed aur non-completed orders count karo.
+
+SELECT
+    store_id,
+    COUNT(CASE WHEN order_status = 4 THEN 1 END) AS completed_count,
+    COUNT(CASE WHEN order_status <> 4 THEN 1 END) AS not_completed_count
+FROM sales.orders
+GROUP BY store_id;
+
+
+-- Q4: Model year ke according year_label show karo.
+
+SELECT
+    product_name,
+    model_year,
+    CASE
+        WHEN model_year = 2024 THEN 'New'
+        WHEN model_year = 2023 THEN 'Recent'
+        ELSE 'Older'
+    END AS year_label
+FROM production.products;
+
+
+-- Q5: Customer ke paas email hai ya nahi.
+
+SELECT
+    email,
+    CASE
+        WHEN email IS NOT NULL THEN 'Yes'
+        ELSE 'No'
+    END AS has_email
+FROM sales.customers;
+
+
+/*========================================================
+ SECTION B: CTEs
+========================================================*/
+
+-- Q6: High value products (price > 3000).
+
+WITH high_value_products AS
+(
+    SELECT *
+    FROM production.products
+    WHERE list_price > 3000
+)
+SELECT *
+FROM high_value_products;
+
+
+-- Q7: Average price se expensive products.
+
+WITH average_price AS
+(
+    SELECT AVG(list_price) AS avg_price
+    FROM production.products
+)
+SELECT
+    product_name,
+    list_price
+FROM production.products
+WHERE list_price > (SELECT avg_price FROM average_price);
+
+
+-- Q8: Un customers ko show karo jinke 5 se zyada orders hain.
+
+WITH customer_order_counts AS
+(
+    SELECT
+        customer_id,
+        COUNT(*) AS total_orders
+    FROM sales.orders
+    GROUP BY customer_id
+)
+SELECT
+    c.customer_id,
+    c.first_name,
+    c.last_name,
+    coc.total_orders
+FROM customer_order_counts coc
+INNER JOIN sales.customers c
+    ON c.customer_id = coc.customer_id
+WHERE coc.total_orders > 5;
+
+
+/*========================================================
+ SECTION C: ROW_NUMBER() AND RANK()
+========================================================*/
+
+-- Q9: Products ko price ke according number do.
+
+SELECT
+    product_name,
+    list_price,
+    ROW_NUMBER() OVER (
+        ORDER BY list_price DESC
+    ) AS row_number
+FROM production.products;
+
+
+-- Q10: Har brand ke andar products ko price ke according number do.
+
+SELECT
+    brand_id,
+    product_name,
+    list_price,
+    ROW_NUMBER() OVER (
+        PARTITION BY brand_id
+        ORDER BY list_price DESC
+    ) AS rank_in_brand
+FROM production.products;
+
+
+-- Q11: RANK() use karke products ko rank do.
+
+SELECT
+    product_name,
+    list_price,
+    RANK() OVER (
+        ORDER BY list_price DESC
+    ) AS product_rank
+FROM production.products;
+
+
+/*========================================================
+ SECTION D: RUNNING TOTALS AND AVERAGES
+========================================================*/
+
+-- Q12: Daily orders aur running total calculate karo.
+
+WITH daily_orders AS
+(
+    SELECT
+        order_date,
+        COUNT(*) AS daily_order_count
+    FROM sales.orders
+    GROUP BY order_date
+)
+SELECT
+    order_date,
+    daily_order_count,
+    SUM(daily_order_count) OVER (
+        ORDER BY order_date
+        ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+    ) AS running_total
+FROM daily_orders
+ORDER BY order_date;
+
+
+-- Q13: Har product aur uske brand ki average price show karo.
+
+SELECT
+    product_name,
+    brand_id,
+    list_price,
+    AVG(list_price) OVER (
+        PARTITION BY brand_id
+    ) AS brand_average_price
+FROM production.products;
+
+
+-- Q14: Har product ki sold quantity ka running total.
+
+SELECT
+    oi.product_id,
+    o.order_date,
+    oi.quantity,
+    SUM(oi.quantity) OVER (
+        PARTITION BY oi.product_id
+        ORDER BY o.order_date, oi.order_id, oi.item_id
+        ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+    ) AS cumulative_quantity
+FROM sales.order_items oi
+INNER JOIN sales.orders o
+    ON o.order_id = oi.order_id;
+
+
+/*========================================================
+ SECTION E: LAG AND LEAD
+========================================================*/
+
+-- Q15: Har customer ki previous order date show karo.
+
+SELECT
+    customer_id,
+    order_date,
+    LAG(order_date) OVER (
+        PARTITION BY customer_id
+        ORDER BY order_date, order_id
+    ) AS previous_order_date
+FROM sales.orders;
+
+
+-- Q16: Consecutive orders ke darmiyan days calculate karo.
+
+WITH customer_orders AS
+(
+    SELECT
+        customer_id,
+        order_date,
+        LAG(order_date) OVER (
+            PARTITION BY customer_id
+            ORDER BY order_date, order_id
+        ) AS previous_order_date
+    FROM sales.orders
+)
+SELECT
+    customer_id,
+    previous_order_date,
+    order_date,
+    DATEDIFF(DAY, previous_order_date, order_date) AS days_between_orders
+FROM customer_orders;
+
+
+/*========================================================
+ SECTION F: PIVOT
+========================================================*/
+
+-- Q17: Har store ke orders ko status columns mein show karo.
+
+SELECT
+    store_id,
+    [1] AS Pending,
+    [2] AS Processing,
+    [3] AS Rejected,
+    [4] AS Completed
+FROM
+(
+    SELECT
+        store_id,
+        order_status,
+        order_id
+    FROM sales.orders
+) AS source_table
+PIVOT
+(
+    COUNT(order_id)
+    FOR order_status IN ([1], [2], [3], [4])
+) AS pivot_table;
+
+
+/*========================================================
+ SECTION G: MIXED PRACTICE
+========================================================*/
+
+-- Q18: Customers ko total spending ke according categorize karo.
+
+WITH customer_spending AS
+(
+    SELECT
+        c.customer_id,
+        c.first_name,
+        c.last_name,
+        COALESCE(
+            SUM(oi.quantity * oi.list_price * (1 - oi.discount)),
+            0
+        ) AS total_spending
+    FROM sales.customers c
+    LEFT JOIN sales.orders o
+        ON c.customer_id = o.customer_id
+    LEFT JOIN sales.order_items oi
+        ON o.order_id = oi.order_id
+    GROUP BY
+        c.customer_id,
+        c.first_name,
+        c.last_name
+)
+SELECT
+    CONCAT(first_name, ' ', last_name) AS customer_name,
+    total_spending,
+    CASE
+        WHEN total_spending > 5000 THEN 'VIP'
+        WHEN total_spending >= 1000 THEN 'Regular'
+        ELSE 'New'
+    END AS tier
+FROM customer_spending;
+
+
+-- Q19: Har category ke top 3 products aur unke medals.
+
+WITH ranked_products AS
+(
+    SELECT
+        product_name,
+        category_id,
+        list_price,
+        ROW_NUMBER() OVER (
+            PARTITION BY category_id
+            ORDER BY list_price DESC, product_id
+        ) AS product_rank
+    FROM production.products
+)
+SELECT
+    category_id,
+    product_name,
+    list_price,
+    product_rank,
+    CASE product_rank
+        WHEN 1 THEN 'Gold'
+        WHEN 2 THEN 'Silver'
+        WHEN 3 THEN 'Bronze'
+    END AS medal
+FROM ranked_products
+WHERE product_rank <= 3;
+
+
+-- Q20: Monthly revenue aur month-over-month growth.
+
+WITH monthly_revenue AS
+(
+    SELECT
+        YEAR(o.order_date) AS order_year,
+        MONTH(o.order_date) AS order_month,
+        SUM(
+            oi.quantity * oi.list_price * (1 - oi.discount)
+        ) AS total_revenue
+    FROM sales.orders o
+    INNER JOIN sales.order_items oi
+        ON o.order_id = oi.order_id
+    GROUP BY
+        YEAR(o.order_date),
+        MONTH(o.order_date)
+),
+revenue_with_previous AS
+(
+    SELECT
+        order_year,
+        order_month,
+        total_revenue,
+        LAG(total_revenue) OVER (
+            ORDER BY order_year, order_month
+        ) AS previous_month_revenue
+    FROM monthly_revenue
+)
+SELECT
+    order_year,
+    order_month,
+    total_revenue,
+    previous_month_revenue,
+    total_revenue - previous_month_revenue AS revenue_growth
+FROM revenue_with_previous
+ORDER BY order_year, order_month;
+
+
+-- Q21: Product price, brand rank aur Top Product label.
+
+WITH brand_ranking AS
+(
+    SELECT
+        product_name,
+        brand_id,
+        list_price,
+        RANK() OVER (
+            PARTITION BY brand_id
+            ORDER BY list_price DESC
+        ) AS brand_rank
+    FROM production.products
+)
+SELECT
+    product_name,
+    brand_id,
+    list_price,
+    brand_rank,
+    CASE
+        WHEN brand_rank = 1 THEN 'Top Product'
+        ELSE 'Other'
+    END AS product_label
+FROM brand_ranking;
+
+
+-- Q22: State aur customer tier ke according customer count ka PIVOT.
+
+WITH customer_spending AS
+(
+    SELECT
+        c.customer_id,
+        c.state,
+        COALESCE(
+            SUM(oi.quantity * oi.list_price * (1 - oi.discount)),
+            0
+        ) AS total_spending
+    FROM sales.customers c
+    LEFT JOIN sales.orders o
+        ON c.customer_id = o.customer_id
+    LEFT JOIN sales.order_items oi
+        ON o.order_id = oi.order_id
+    GROUP BY
+        c.customer_id,
+        c.state
+),
+customer_tiers AS
+(
+    SELECT
+        state,
+        CASE
+            WHEN total_spending > 5000 THEN 'VIP'
+            WHEN total_spending >= 1000 THEN 'Regular'
+            ELSE 'New'
+        END AS customer_tier
+    FROM customer_spending
+)
+SELECT
+    state,
+    [VIP],
+    [Regular],
+    [New]
+FROM
+(
+    SELECT
+        state,
+        customer_tier
+    FROM customer_tiers
+) AS source_table
+PIVOT
+(
+    COUNT(customer_tier)
+    FOR customer_tier IN ([VIP], [Regular], [New])
+) AS pivot_table;
+
+GO
+```
